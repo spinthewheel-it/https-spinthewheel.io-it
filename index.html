@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ruota della Fortuna Standard</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        const NUM_SEGMENTS = 50;
+        
+        // Palette di colori più chiari e vivaci (Standard)
+        const STANDARD_COLORS = [
+            '#FF6347', // Tomato
+            '#FFD700', // Gold
+            '#32CD32', // LimeGreen
+            '#6A5ACD', // SlateBlue
+            '#FF69B4', // HotPink
+            '#ADD8E6', // LightBlue
+            '#DAA520', // GoldenRod
+            '#FF8C00', // DarkOrange
+            '#7CFC00', // LawnGreen
+            '#87CEEB', // SkyBlue
+        ];
+        const COLOR_PATTERN_LENGTH = STANDARD_COLORS.length;
+
+        function RouletteGame() {
+          const [secretNumber, setSecretNumber] = useState('');
+          const [gameStarted, setGameStarted] = useState(false);
+          const [numbers, setNumbers] = useState([]);
+          const [spinning, setSpinning] = useState(false);
+          const [rotation, setRotation] = useState(0);
+          const [currentNumber, setCurrentNumber] = useState(null);
+          const [eliminatedNumbers, setEliminatedNumbers] = useState([]);
+          const [gameOver, setGameOver] = useState(false);
+          const [showConfetti, setShowConfetti] = useState(false);
+          const canvasRef = useRef(null);
+          const confettiRef = useRef(null);
+
+          const drawWheel = () => {
+            const canvas = canvasRef.current;
+            if (!canvas || numbers.length === 0) return;
+            
+            const ctx = canvas.getContext('2d');
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = 280;
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            const anglePerSegment = (Math.PI * 2) / numbers.length;
+            
+            // Bordo esterno della ruota (chiaro)
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.2)';
+            ctx.shadowBlur = 10;
+            ctx.shadowOffsetX = 3;
+            ctx.shadowOffsetY = 3;
+            
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius + 8, 0, Math.PI * 2);
+            ctx.strokeStyle = '#FFFFFF'; // Bianco
+            ctx.lineWidth = 10;
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius + 2, 0, Math.PI * 2);
+            ctx.strokeStyle = '#CCCCCC'; // Grigio chiaro
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            
+            ctx.shadowBlur = 0;
+            
+            // Disegno dei segmenti e dei numeri
+            numbers.forEach((num, index) => {
+              const startAngle = index * anglePerSegment + (rotation * Math.PI / 180);
+              const endAngle = startAngle + anglePerSegment;
+              
+              const isWinning = currentNumber === num;
+              
+              ctx.beginPath();
+              ctx.moveTo(centerX, centerY);
+              ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+              ctx.closePath();
+              
+              const colorIndex = index % COLOR_PATTERN_LENGTH;
+              const segmentColor = STANDARD_COLORS[colorIndex];
+
+              if (isWinning) {
+                ctx.fillStyle = '#FFEB3B'; 
+              } else {
+                ctx.fillStyle = segmentColor;
+              }
+              ctx.fill();
+              
+              // Bordo di separazione dei segmenti
+              ctx.strokeStyle = '#FFFFFF'; 
+              ctx.lineWidth = isWinning ? 5 : 2;
+              ctx.stroke();
+              
+              // Disegna il numero
+              ctx.save();
+              ctx.translate(centerX, centerY);
+              ctx.rotate(startAngle + anglePerSegment / 2);
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              
+              ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+              ctx.shadowBlur = 3;
+              ctx.shadowOffsetX = 1;
+              ctx.shadowOffsetY = 1;
+              
+              ctx.font = isWinning ? 'bold 34px Arial' : 'bold 24px Arial';
+              ctx.fillStyle = '#000000'; 
+              ctx.fillText(num, radius * 0.7, 0);
+              ctx.restore();
+            });
+            
+            // --- CENTRO RUOTA ---
+            if (currentNumber !== null) {
+                // Mostra il numero estratto
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, 100, 0, Math.PI * 2);
+                ctx.fillStyle = '#FFD700'; 
+                ctx.fill();
+                
+                ctx.strokeStyle = '#FF6347'; 
+                ctx.lineWidth = 10;
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+                ctx.shadowBlur = 10;
+                
+                ctx.font = 'bold 80px Arial'; 
+                ctx.fillStyle = '#FFFFFF'; 
+                ctx.fillText(currentNumber, 0, 0);
+                ctx.restore();
+                
+            } else {
+                // Centro decorativo (perno)
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, 80, 0, Math.PI * 2);
+                ctx.fillStyle = '#FFD700'; 
+                ctx.fill();
+                
+                ctx.strokeStyle = '#FFA500'; 
+                ctx.lineWidth = 8;
+                ctx.stroke();
+                
+                // Cerchio interno
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, 30, 0, Math.PI * 2);
+                ctx.fillStyle = '#FFFFFF'; 
+                ctx.fill();
+                ctx.strokeStyle = '#FF6347'; 
+                ctx.lineWidth = 4;
+                ctx.stroke();
+            }
+            // --- FINE LOGICA CENTRALE ---
+
+            // --- FRECCIA INDICATORE (Triangolo Grigio) ---
+            ctx.save();
+            
+            const arrowBaseX = centerX + radius + 15;
+            const arrowTipX = arrowBaseX + 30; // 30 pixel di lunghezza
+            const arrowHalfHeight = 30;
+            
+            ctx.beginPath();
+            ctx.moveTo(arrowTipX, centerY);              // Punta a destra
+            ctx.lineTo(arrowBaseX, centerY - arrowHalfHeight); // Base in alto
+            ctx.lineTo(arrowBaseX, centerY + arrowHalfHeight); // Base in basso
+            ctx.closePath();
+
+            ctx.fillStyle = '#808080'; // Grigio
+            ctx.fill();
+            ctx.strokeStyle = '#555555'; 
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            
+            ctx.restore();
+            // --- FINE FRECCIA ---
+          };
+
+          const drawConfetti = () => {
+            const canvas = confettiRef.current;
+            if (!canvas) return;
+            
+            const ctx = canvas.getContext('2d');
+            const confettiPieces = [];
+            const colors = STANDARD_COLORS.concat(['#FFFFFF', '#000000']);
+            
+            for (let i = 0; i < 150; i++) {
+              confettiPieces.push({
+                x: Math.random() * canvas.width,
+                y: -20,
+                w: Math.random() * 10 + 5,
+                h: Math.random() * 15 + 5,
+                vx: (Math.random() - 0.5) * 4,
+                vy: Math.random() * 3 + 2,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                rotation: Math.random() * Math.PI * 2,
+                rotationSpeed: (Math.random() - 0.5) * 0.2
+              });
+            }
+            
+            let frame = 0;
+            const animate = () => {
+              if (frame > 180) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                setShowConfetti(false);
+                return;
+              }
+              
+              ctx.clearRect(0, 0, canvas.width, canvas.height);
+              
+              confettiPieces.forEach(p => {
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.rotation);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                ctx.restore();
+                
+                p.x += p.vx;
+                p.y += p.vy;
+                p.rotation += p.rotationSpeed;
+                p.vy += 0.1;
+              });
+              
+              frame++;
+              requestAnimationFrame(animate);
+            };
+            
+            animate();
+          };
+
+          // Rotazione lenta automatica 
+          useEffect(() => {
+            let animationFrameId;
+
+            const slowSpin = () => {
+              if (gameStarted && !spinning && currentNumber === null && !gameOver) {
+                setRotation(prevRotation => (prevRotation + 0.1) % 360); 
+                animationFrameId = requestAnimationFrame(slowSpin);
+              }
+            };
+            
+            if (gameStarted && !spinning && currentNumber === null && !gameOver) {
+                 animationFrameId = requestAnimationFrame(slowSpin);
+            }
+            
+            return () => cancelAnimationFrame(animationFrameId);
+          }, [gameStarted, spinning, currentNumber, gameOver]);
+
+          useEffect(() => {
+            drawWheel();
+          }, [numbers, rotation, currentNumber]);
+
+          useEffect(() => {
+            if (showConfetti) {
+              drawConfetti();
+            }
+          }, [showConfetti]);
+
+          const startGame = () => {
+            if (!secretNumber || secretNumber < 1 || secretNumber > 50) {
+              alert('Inserisci un numero tra 1 e 50');
+              return;
+            }
+            const nums = Array.from({ length: 50 }, (_, i) => i + 1);
+            setNumbers(nums);
+            setGameStarted(true);
+            setRotation(0);
+          };
+
+          const shuffleNumbers = (initialNumbers = numbers) => {
+            if (spinning || currentNumber !== null) return; 
+            
+            setNumbers(prevNumbers => {
+                const arrayToShuffle = prevNumbers.length > 0 ? prevNumbers : initialNumbers;
+                const shuffled = [...arrayToShuffle];
+
+                const secretValue = parseInt(secretNumber);
+                
+                const secretIndex = shuffled.indexOf(secretValue);
+                if (secretIndex !== -1) {
+                    shuffled.splice(secretIndex, 1);
+                    shuffled.push(secretValue);
+                }
+
+                const availableForShuffle = shuffled.slice(0, shuffled.length - 1);
+                for (let i = availableForShuffle.length - 1; i > 0; i--) {
+                  const j = Math.floor(Math.random() * (i + 1));
+                  [availableForShuffle[i], availableForShuffle[j]] = [availableForShuffle[j], availableForShuffle[i]];
+                }
+                
+                return availableForShuffle.concat(secretValue);
+            });
+          };
+
+          const spinWheel = () => {
+            if (spinning || numbers.length === 0 || currentNumber !== null) return; 
+            
+            setSpinning(true);
+            
+            const currentNumbersList = numbers;
+            
+            let targetNum;
+            
+            if (currentNumbersList.length === 1) {
+              targetNum = currentNumbersList[0];
+              setGameOver(true);
+            } else {
+              const availableNumbers = currentNumbersList.slice(0, currentNumbersList.length - 1);
+              targetNum = availableNumbers[Math.floor(Math.random() * availableNumbers.length)];
+            }
+            
+            const targetIndex = currentNumbersList.indexOf(targetNum);
+            
+            const nextNumbersList = currentNumbersList.filter(n => n !== targetNum);
+            const nextEliminatedList = [...eliminatedNumbers, targetNum];
+
+            // --- CALCOLO TARGET ANGLE ---
+            const anglePerSegment = 360 / currentNumbersList.length; 
+            const segmentStartAngle = targetIndex * anglePerSegment;
+            const segmentCenterAngle = segmentStartAngle + (anglePerSegment / 2);
+            
+            let requiredRotation = 360 - segmentCenterAngle;
+            requiredRotation = ((requiredRotation % 360) + 360) % 360;
+            
+            const totalSpins = 5;
+            const targetAngleAnimation = (totalSpins * 360) + requiredRotation;
+            const finalRotationAngle = requiredRotation; 
+            // --- FINE CALCOLO TARGET ANGLE ---
+            
+            let start = null;
+            const duration = 3000;
+            
+            const animate = (timestamp) => {
+              if (!start) start = timestamp;
+              const progress = (timestamp - start) / duration;
+              
+              if (progress < 1) {
+                const easeOut = 1 - Math.pow(1 - progress, 4);
+                setRotation(targetAngleAnimation * easeOut); 
+                requestAnimationFrame(animate);
+              } else {
+                setRotation(finalRotationAngle); 
+                
+                setCurrentNumber(targetNum);
+                setShowConfetti(true);
+                setSpinning(false); 
+                
+                setNumbers(nextNumbersList); 
+                setEliminatedNumbers(nextEliminatedList); 
+
+                setTimeout(() => {
+                  setCurrentNumber(null);
+                  setRotation(0); 
+                }, 2000);
+              }
+            };
+            
+            requestAnimationFrame(animate);
+          };
+
+          return (
+            <div className="min-h-screen bg-gradient-to-br from-blue-100 via-purple-100 to-pink-100 flex flex-col items-center justify-center p-4 relative overflow-hidden">
+              <div className="absolute inset-0 opacity-40">
+                <div className="absolute top-0 left-1/4 w-96 h-96 bg-yellow-300 rounded-full blur-3xl animate-pulse"></div>
+                <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-green-300 rounded-full blur-3xl animate-pulse delay-1000"></div>
+                <div className="absolute top-1/2 left-1/2 w-64 h-64 bg-red-300 rounded-full blur-3xl transform -translate-x-1/2 -translate-y-1/2"></div>
+              </div>
+              
+              <canvas
+                ref={confettiRef}
+                width={window.innerWidth}
+                height={window.innerHeight}
+                className="absolute inset-0 pointer-events-none z-50"
+              />
+              
+              <div className="relative z-10 w-full max-w-7xl">
+                <div className="text-center mb-6">
+                  <div className="h-20"></div> 
+                </div>
+                
+                {!gameStarted ? (
+                  <div className="max-w-xl mx-auto bg-white/90 backdrop-blur-md p-12 rounded-3xl border-4 border-blue-300 shadow-2xl">
+                    <h2 className="text-4xl text-gray-800 mb-6 font-bold text-center drop-shadow-md">🎲 Scegli il Numero Fortunato (1-50)</h2>
+                    <p className="text-gray-600 mb-8 text-center text-xl">Questo sarà l'ultimo numero estratto!</p>
+                    <input
+                      type="number"
+                      min="1"
+                      max="50"
+                      value={secretNumber}
+                      onChange={(e) => setSecretNumber(e.target.value)}
+                      className="w-full px-8 py-6 text-4xl text-center bg-gray-100 text-gray-800 border-4 border-orange-400 rounded-2xl mb-8 font-bold focus:ring-4 focus:ring-orange-300 focus:outline-none shadow-inner"
+                      placeholder="1-50"
+                    />
+                    <button
+                      onClick={startGame}
+                      className="w-full bg-gradient-to-r from-green-400 via-blue-400 to-purple-400 text-white px-10 py-6 rounded-2xl font-bold text-3xl hover:from-green-500 hover:to-purple-500 transition-all shadow-xl hover:scale-105 border-2 border-white"
+                    >
+                      🚀 INIZIA A GIOCARE
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex justify-center gap-10">
+                    
+                    {/* COLONNA SINISTRA: RUOTA E BOTTONI */}
+                    <div className="flex flex-col items-center">
+                      <div className="relative mb-6 p-10 bg-white/80 rounded-3xl shadow-2xl border-4 border-gray-300 backdrop-blur-sm">
+                        <canvas
+                          ref={canvasRef}
+                          width={700}
+                          height={700}
+                          className="drop-shadow-xl"
+                        />
+                      </div>
+                      
+                      {currentNumber && (
+                        <div className="bg-gradient-to-r from-yellow-300 via-orange-400 to-red-500 px-16 py-8 rounded-3xl mb-8 shadow-2xl border-4 border-white">
+                          <p className="text-6xl font-bold text-black drop-shadow-md">🎉 ESTRATTO: {currentNumber} 🎉</p>
+                        </div>
+                      )}
+                      
+                      {!gameOver && (
+                        <div className="flex flex-col items-center gap-6">
+                          <button
+                            onClick={() => shuffleNumbers()}
+                            disabled={spinning || currentNumber !== null} 
+                            className={`bg-gradient-to-r from-gray-400 via-gray-600 to-gray-800 text-white px-12 py-6 rounded-3xl font-bold text-3xl transition-all shadow-xl border-4 border-white ${
+                              spinning || currentNumber !== null ? 'opacity-50 cursor-not-allowed' : 'hover:from-gray-500 hover:to-black hover:scale-105 hover:shadow-gray-400/60'
+                            }`}
+                          >
+                            🔀 MISCHIA NUMERI
+                          </button>
+                          <button
+                            onClick={spinWheel}
+                            disabled={spinning || currentNumber !== null} 
+                            className={`bg-gradient-to-r from-red-400 via-pink-400 to-purple-400 text-white px-20 py-8 rounded-3xl font-bold text-4xl transition-all shadow-2xl border-4 border-white ${
+                              spinning || currentNumber !== null ? 'opacity-50 cursor-not-allowed' : 'hover:from-red-500 hover:to-purple-500 hover:scale-110 hover:shadow-red-400/60 animate-pulse'
+                            }`}
+                          >
+                            {spinning ? '🎡 GIRANDO...' : '🎰 GIRA LA RUOTA'}
+                          </button>
+                        </div>
+                      )}
+                      
+                      {gameOver && (
+                        <div className="bg-gradient-to-r from-green-300 via-green-500 to-green-700 p-12 rounded-3xl border-4 border-white shadow-2xl animate-pulse">
+                          <h2 className="text-6xl font-bold text-white mb-6 drop-shadow-md">🏆 GIOCO TERMINATO! 🏆</h2>
+                          <p className="text-4xl text-white drop-shadow-xl">Il numero vincente (segreto) era: <span className="text-7xl font-bold">{numbers[0]}</span></p>
+                        </div>
+                      )}
+                    </div>
+                    
+                    {/* COLONNA DESTRA: NUMERI ESTRATTI */}
+                    <div className="w-96 mt-10">
+                        <div className="bg-white/80 backdrop-blur-md p-6 rounded-3xl border-4 border-gray-300 shadow-xl sticky top-10">
+                            <h3 className="text-3xl text-gray-700 mb-5 font-bold">📊 Numeri rimasti: {numbers.length}</h3>
+                            <h3 className="text-3xl text-red-500 mb-6 font-bold">❌ Numeri Estratti: {eliminatedNumbers.length}</h3>
+                            <div className="flex flex-wrap gap-3 justify-start max-h-[80vh] overflow-y-auto pr-2">
+                                {eliminatedNumbers.map(num => (
+                                <span key={num} className="bg-gray-100 text-gray-700 px-4 py-2 rounded-full text-lg font-bold shadow-md border-2 border-red-200 hover:scale-105 transition-transform">
+                                    {num}
+                                </span>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        }
+
+        ReactDOM.render(<RouletteGame />, document.getElementById('root'));
+    </script>
+</body>
+</html>
